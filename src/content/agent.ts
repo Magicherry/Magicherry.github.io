@@ -37,16 +37,16 @@ export const agent = {
   },
   workspace: { en: 'Workspace', zh: '工作区' },
   folder: { en: 'Portfolio', zh: '作品集' },
-  /* The sessions in the Portfolio folder. Each opens a topic. */
+  /* The sessions in the Portfolio folder. Each opens a distinct topic. */
   sessions: [
     { topic: 'intro', label: { en: 'Meet Magicherry', zh: '认识 Magicherry' } },
+    { topic: 'about', label: { en: 'More about me', zh: '更多关于我' } },
     { topic: 'nio', label: { en: 'What I do at NIO', zh: '在蔚来做什么' } },
     { topic: 'rail', label: { en: 'Classifying rail incidents', zh: '铁路事故分类研究' } },
-    { topic: 'github', label: { en: 'Recent code activity', zh: '最近的代码动态' } },
   ] satisfies readonly { topic: Topic; label: Localized }[],
   folders: [
-    { topic: 'nio', label: { en: 'Manufacturing at NIO', zh: '蔚来制造运营' } },
-    { topic: 'projects', label: { en: 'Side projects', zh: '个人项目' } },
+    { topic: 'stack', label: { en: 'Tech stack', zh: '技术栈' } },
+    { topic: 'contact', label: { en: 'Contact', zh: '联系方式' } },
   ] satisfies readonly { topic: Topic; label: Localized }[],
 
   /* What the user "asks" when a topic is opened from the sidebar or a chip. */

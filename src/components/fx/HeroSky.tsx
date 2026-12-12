@@ -19,7 +19,7 @@ import { useEffect, useRef } from 'react'
  * screen, at a 30fps cap.
  *
  * It costs nothing when nobody is looking: the loop stops while the hero is
- * off screen, the tab is hidden, or the page is scrolling. Under reduced motion one frame is drawn and
+ * off screen or the tab is hidden. Under reduced motion one frame is drawn and
  * left still. If WebGL is missing, the canvas never shows and the CSS sky
  * behind it (Hero.module.css) stands in.
  */
@@ -68,7 +68,7 @@ void main() {
   vec2 uv = gl_FragCoord.xy / r;
   /* Aspect-correct, and stretched sideways so the folds lie as wide bands. */
   vec2 p = vec2(uv.x * r.x / r.y * 0.6, uv.y) * 0.95;
-  float T = t * 0.06;
+  float T = t * 0.07;
 
   vec2 q = vec2(fbm(p + vec2(0.0, T)), fbm(p + vec2(5.2, 1.3) - T * 0.8));
   vec2 w = vec2(fbm(p + 2.4 * q + vec2(1.7, 9.2) + T * 0.6),
@@ -83,16 +83,19 @@ void main() {
   /* Light gathers toward the top; the bottom settles to the page. */
   float lift = smoothstep(0.0, 1.0, uv.y);
 
-  vec3 col = mix(navy, deep, smoothstep(0.15, 0.55, f));
-  col = mix(col, blue, smoothstep(0.32, 0.7, f) * (0.5 + 0.5 * lift));
+  /* 3-octave fbm clusters around ~0.44 rather than spanning [0, 1], so the
+     thresholds sit tight around that band to give the folds real separation
+     between dark troughs and lit ridges. */
+  vec3 col = mix(navy, deep, smoothstep(0.22, 0.54, f));
+  col = mix(col, blue, smoothstep(0.34, 0.64, f) * (0.6 + 0.4 * lift));
   /* The sheen rides the crest of the folds, where the warp bunches up. */
-  float crest = smoothstep(0.5, 0.88, f + 0.5 * (w.x - 0.5));
-  col = mix(col, sheen, crest * 0.7 * lift * lift);
+  float crest = smoothstep(0.44, 0.76, f + 0.55 * (w.x - 0.44));
+  col = mix(col, sheen, crest * 0.78 * (0.2 + 0.8 * lift * lift));
   /* Shadow lobes, where the first warp dips. */
-  col *= mix(shade, 1.0, smoothstep(0.25, 0.6, q.y));
-  col = mix(navy, col, 0.45 + 0.55 * lift);
-  /* A little ambient light from above, so no turn of the folds leaves the
-     header sitting on black. */
+  col *= mix(shade, 1.0, smoothstep(0.28, 0.62, q.y));
+  col = mix(navy, col, 0.55 + 0.45 * lift);
+  /* A little ambient light from above, kept light so it lifts the header off
+     black without flattening the contrast of the folds beneath it. */
   col += blue * ambient * pow(lift, 1.6);
 
   gl_FragColor = vec4(col, 1.0);
@@ -110,20 +113,20 @@ void main() {
 type Palette = { navy: number[]; deep: number[]; blue: number[]; sheen: number[]; shade: number; ambient: number }
 const PALETTES: Record<'dark' | 'light', Palette> = {
   dark: {
-    navy: [0.035, 0.058, 0.105],
-    deep: [0.09, 0.2, 0.36],
-    blue: [0.2, 0.37, 0.59],
-    sheen: [0.6, 0.65, 0.72],
-    shade: 0.7,
-    ambient: 0.38,
+    navy: [0.025, 0.048, 0.092],
+    deep: [0.09, 0.23, 0.42],
+    blue: [0.2, 0.44, 0.7],
+    sheen: [0.58, 0.7, 0.82],
+    shade: 0.5,
+    ambient: 0.2,
   },
   light: {
     navy: [0.918, 0.941, 0.969],
-    deep: [0.8, 0.866, 0.945],
-    blue: [0.62, 0.75, 0.91],
-    sheen: [1, 1, 1],
-    shade: 0.93,
-    ambient: 0.06,
+    deep: [0.72, 0.82, 0.94],
+    blue: [0.48, 0.67, 0.89],
+    sheen: [0.99, 1, 1],
+    shade: 0.86,
+    ambient: 0.04,
   },
 }
 
@@ -203,12 +206,9 @@ export default function HeroSky({ className }: { className?: string }) {
 
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     let raf = 0
-    let timer = 0
     let last = 0 // ms of sky elapsed - advances only while drawn
     let prev = 0
     let visible = true
-    let scrolling = false
-    let settle = 0
     draw(0)
     canvas.dataset['ready'] = ''
     const ro = new ResizeObserver(() => draw(last / 1000))
@@ -222,53 +222,29 @@ export default function HeroSky({ className }: { className?: string }) {
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
 
     /*
-     * The clock. A timer waits out the frame interval and only then asks for an
-     * animation frame, so the loop wakes 30 times a second - not on every
-     * display refresh, which on a 240Hz screen was 240 wake-ups a second to
-     * draw 30.
+     * The clock. Driven directly by requestAnimationFrame and gated to 30fps
+     * rather than chained through setTimeout: browsers deprioritise timers
+     * during active scroll gestures, which froze the sky mid-scroll, whereas
+     * rAF stays synced with scroll frames and a skipped tick only does a
+     * timestamp check.
      */
     const tick = (now: number) => {
-      raf = 0
-      last += Math.min(now - prev, 100)
+      raf = requestAnimationFrame(tick)
+      const dt = now - prev
+      if (dt < FRAME_MS) return
+      last += Math.min(dt, 100)
       prev = now
       draw(last / 1000)
-      schedule()
-    }
-    const schedule = () => {
-      timer = window.setTimeout(() => {
-        timer = 0
-        raf = requestAnimationFrame(tick)
-      }, FRAME_MS)
     }
     const run = () => {
-      if (reduced || raf || timer || !visible || scrolling || document.hidden) return
+      if (reduced || raf || !visible || document.hidden) return
       prev = performance.now()
-      schedule()
+      raf = requestAnimationFrame(tick)
     }
     const stop = () => {
       cancelAnimationFrame(raf)
-      window.clearTimeout(timer)
       raf = 0
-      timer = 0
     }
-
-    /*
-     * Still while the page scrolls, and for 150ms after. Scrolling is when a
-     * dropped frame shows, and every frame the sky changes is also a frame the
-     * header's refracting glass, which sits over it, has to filter again. Mid-
-     * scroll the slow drift of the light is invisible anyway; it picks up
-     * where it stopped.
-     */
-    const onScroll = () => {
-      scrolling = true
-      stop()
-      window.clearTimeout(settle)
-      settle = window.setTimeout(() => {
-        scrolling = false
-        run()
-      }, 150)
-    }
-    window.addEventListener('scroll', onScroll, { passive: true })
 
     /* `intersectionRatio`, not just `isIntersecting`: Chrome reports a box that
        merely touches the viewport's edge as intersecting, and with the next
@@ -285,8 +261,6 @@ export default function HeroSky({ className }: { className?: string }) {
 
     return () => {
       stop()
-      window.clearTimeout(settle)
-      window.removeEventListener('scroll', onScroll)
       io.disconnect()
       ro.disconnect()
       mo.disconnect()

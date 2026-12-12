@@ -206,6 +206,23 @@
   filter: saturate(1.06);
 }
 
+/* Transparent glyph icons carry their own silhouette and sit directly on the
+   card without the rounded tile plate, hairline border or rectangular shadow. */
+.icon[data-bare] {
+  overflow: visible;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.icon[data-bare] img {
+  object-fit: contain;
+}
+
+.card:hover .icon[data-bare] {
+  box-shadow: none;
+}
+
 .heading {
   display: grid;
   gap: 3px;

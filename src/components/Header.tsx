@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
-import { FaGithub } from 'react-icons/fa6'
 import { LuBriefcaseBusiness, LuFolderCode, LuLayers, LuMenu, LuSend, LuUserRound, LuX } from 'react-icons/lu'
 import { useLocale } from '@/lib/i18n'
 import { ui } from '@/content/copy'
@@ -43,8 +42,7 @@ const LENS = { bevel: 16, falloff: 2, scale: 56, dispersion: 0.12 }
  * language toggle on the right. Past 80px of scroll it gathers itself into a
  * glass pill: it contracts to 980px (1180 on very wide screens) on a physical
  * spring, takes a little inner padding, fades its glass in behind, and swaps
- * the language toggle for the two actions a reader mid-page actually wants -
- * GitHub and the CV.
+ * the language toggle for the CV control.
  *
  * The reference also slides a label in beside the logo once the hero's eyebrow
  * scrolls away. That was tried here and taken out: the logo and the nav say
@@ -194,17 +192,7 @@ export default function Header() {
             {/* Outside the swap: the appearance is wanted at any scroll. */}
             <ThemeToggle secondary={scrolled} />
             <div key={scrolled ? 'links' : 'locale'} className={styles['actionSwap']}>
-              {scrolled ? (
-                <>
-                  <a className="btn btn-secondary btn-xs" href={profile.github} target="_blank" rel="noopener noreferrer">
-                    <FaGithub aria-hidden="true" />
-                    GitHub
-                  </a>
-                  <CvDownload size="xs" placement="bottom-end" />
-                </>
-              ) : (
-                <LocaleToggle />
-              )}
+              {scrolled ? <CvDownload size="xs" placement="bottom-end" /> : <LocaleToggle />}
             </div>
           </div>
 

@@ -138,7 +138,7 @@ export default function Projects() {
           <Reveal as="li" key={project.id} className={styles['cell']} delay={Math.min(index, 5) * 0.04}>
             <article className={`panel ${styles['card']}`}>
               <header className={styles['cardHead']}>
-                <span className={styles['icon']}>
+                <span className={styles['icon']} data-bare={project.bareIcon || undefined}>
                   <img src={project.image} alt="" width={128} height={128} loading="lazy" decoding="async" />
                 </span>
                 <div className={styles['heading']}>

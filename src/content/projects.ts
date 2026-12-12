@@ -3,7 +3,7 @@ import type { Localized } from './types'
  * The one cover that is not a 1024px square tile: it is VidFlow's own 256px
  * app icon, a glyph on transparent, copied from the repo's `VidFlow/Assets`.
  * The card shows it at 62px, so 256 is already four times what it needs, and
- * the transparent ground lets the tile's own fill stand in for a backing plate.
+ * `bareIcon` renders its silhouette directly without the tile plate or frame.
  */
 import vidflow from '@/assets/projects/VidFlow.png'
 import streamx from '@/assets/projects/StreamX.png'
@@ -21,6 +21,8 @@ export type ProjectDomain = 'ai' | 'web' | 'data' | 'desktop' | 'design'
 export interface Project {
   id: string
   image: string
+  /** Transparent glyph icon that renders without the rounded tile frame. */
+  bareIcon?: boolean
   title: Localized
   summary: Localized
   /** Drives the filter chips. A project may legitimately sit in two domains. */
@@ -43,6 +45,7 @@ export const projects: readonly Project[] = [
   {
     id: 'vidflow',
     image: vidflow,
+    bareIcon: true,
     title: { en: 'VidFlow — Video Downloader', zh: 'VidFlow 视频下载器' },
     summary: {
       en: 'A native Windows 11 video downloader on WinUI 3, built around yt-dlp, for Bilibili, Douyin, RedNote, Weibo, YouTube and X. It keeps the original stream with no re-encode, queues and resumes downloads, and installs and updates its own components in-app.',

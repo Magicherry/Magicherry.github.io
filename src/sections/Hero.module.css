@@ -46,8 +46,8 @@
   background: var(--sky-ground);
   mask-image: linear-gradient(
     rgba(0, 0, 0, 0.99) 0%,
-    rgba(0, 0, 0, 0.9) 10%,
-    rgba(0, 0, 0, 0.55) 55%,
+    rgba(0, 0, 0, 0.96) 28%,
+    rgba(0, 0, 0, 0.68) 65%,
     transparent 100%
   );
   pointer-events: none;

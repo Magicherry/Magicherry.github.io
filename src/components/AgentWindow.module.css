@@ -305,7 +305,7 @@
   border: 0.5px solid rgba(var(--win-line-rgb), 0.14);
   border-radius: calc(var(--u) * 20);
   background: var(--win-pop);
-  box-shadow: 0 calc(var(--u) * 8) calc(var(--u) * 24) rgba(0, 0, 0, 0.25);
+  box-shadow: var(--win-composer-shadow);
 }
 
 .toolbar {

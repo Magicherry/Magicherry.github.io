@@ -24,13 +24,11 @@ import styles from './AgentWindow.module.css'
 /**
  * An agent desktop client, in the hero - and it works.
  *
- * It opens on the introduction, which plays once like the reference's hero
- * demo: the question is typed into the composer and sent, the agent thinks,
- * the reply arrives a block at a time. From then on it is a small chat client:
+ * It opens on a clean new-session welcome screen and lets the visitor drive:
  *
  *   - every sidebar entry opens a topic in a fresh thread - the projects, the
  *     experience, the GitHub activity (a live contribution calendar and recent
- *     repositories), the NIO role, the CAIT research;
+ *     repositories), the NIO role, the CAIT research, the stack, contact;
  *   - suggestion chips pinned above the composer ask a follow-up in the same
  *     thread;
  *   - the composer takes a typed question and routes it by keyword
@@ -51,89 +49,18 @@ import styles from './AgentWindow.module.css'
 
 const still = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-/* -------------------------------------------------------------- the intro */
-type Stage = 'idle' | 'typing' | 'thinking' | 'reply' | 'done'
-
-/** Intro reply blocks: intro, lead-in, the items, the closing line. */
-const BLOCKS = 2 + site.window.items.length + 1
-const START_MS = 1300
-const CHAR_MS = 55
-const SEND_MS = 380
-const THINK_MS = 1100
-const BLOCK_MS = 170
-
-const sleep = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms))
-
-function useIntro(questionLength: number) {
-  const [reduced] = useState(still)
-  const [stage, setStage] = useState<Stage>(reduced ? 'done' : 'idle')
-  const [typed, setTyped] = useState(0)
-  const [shown, setShown] = useState(reduced ? BLOCKS : 0)
-  /* The question's length is read live: a language switch mid-typing must
-     type to the *new* question's end, or the composer stalls short of it
-     (or runs past it) and the send button never lights. */
-  const length = useRef(questionLength)
-  length.current = questionLength
-  /* Two separate stops. `skipped` is the visitor's, and is final. Each run of
-     the effect also has its own local flag: a single shared one would be
-     reset by StrictMode's second run, and the first run's loop - still
-     asleep - would wake up and type alongside it. */
-  const skipped = useRef(false)
-
-  useEffect(() => {
-    if (reduced) return
-    let cancelled = false
-    const stopped = () => cancelled || skipped.current
-    void (async () => {
-      await sleep(START_MS)
-      if (stopped()) return
-      setStage('typing')
-      for (let i = 1; i <= length.current; i++) {
-        await sleep(CHAR_MS)
-        if (stopped()) return
-        setTyped(i)
-      }
-      await sleep(SEND_MS)
-      if (stopped()) return
-      setStage('thinking')
-      await sleep(THINK_MS)
-      if (stopped()) return
-      setStage('reply')
-      for (let i = 1; i <= BLOCKS; i++) {
-        await sleep(BLOCK_MS)
-        if (stopped()) return
-        setShown(i)
-      }
-      setStage('done')
-    })()
-    return () => {
-      cancelled = true
-    }
-    // Runs once; a language switch mid-sequence finishes in the new language.
-  }, [reduced])
-
-  /** The visitor did something first: drop the show and finish at once. */
-  const skip = useCallback(() => {
-    skipped.current = true
-    setStage('done')
-    setShown(BLOCKS)
-  }, [])
-
-  return { stage, typed, shown, skip }
-}
-
 /* ----------------------------------------------------------------- thread */
 interface Turn {
   id: number
   topic: Topic
-  /** What the visitor typed, or '' for a chip, sidebar or intro turn - those
+  /** What the visitor typed, or '' for a chip or sidebar turn - those
       bubbles show the topic's own question, translated at render time so a
       language switch changes them along with the replies under them. */
   question: string
 }
 
-/** Which sidebar entry is lit. Sessions and folders share topics, so the key
- *  records where the click came from. */
+/** Which sidebar entry is lit. The prefix (`nav:`, `session:`, `folder:`)
+ *  records which group it belongs to so the header can look up its label. */
 type ActiveKey = string
 
 const THINK_TURN_MS = 650
@@ -141,12 +68,10 @@ const THINK_TURN_MS = 650
 export default function AgentWindow() {
   const { t, locale } = useLocale()
   const w = site.window
-  const introQuestion = t(agent.questions.intro)
-  const intro = useIntro(introQuestion.length)
 
   const nextId = useRef(1)
-  const [turns, setTurns] = useState<Turn[]>([{ id: 0, topic: 'intro', question: '' }])
-  const [active, setActive] = useState<ActiveKey>('session:intro')
+  const [turns, setTurns] = useState<Turn[]>([])
+  const [active, setActive] = useState<ActiveKey>('new')
   const [pending, setPending] = useState<number | null>(null)
   const [draft, setDraft] = useState('')
   const [reduced] = useState(still)
@@ -170,7 +95,6 @@ export default function AgentWindow() {
 
   /** Sidebar: start a fresh thread on this topic. */
   const open = (topic: Topic, key: ActiveKey) => {
-    intro.skip()
     const turn = makeTurn(topic)
     setTurns([turn])
     setActive(key)
@@ -180,14 +104,12 @@ export default function AgentWindow() {
 
   /** Chips and the composer: a follow-up in the same thread. */
   const ask = (topic: Topic, question?: string) => {
-    intro.skip()
     const turn = makeTurn(topic, question)
     setTurns((prev) => [...prev, turn])
     think(turn.id)
   }
 
   const newSession = () => {
-    intro.skip()
     setTurns([])
     setActive('new')
     setPending(null)
@@ -195,13 +117,6 @@ export default function AgentWindow() {
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    /* Sending while the intro types itself sends *that* question: finish the
-       show at once, as any other first move does. The button is enabled then,
-       and without this it submitted an empty draft and did nothing. */
-    if (intro.stage === 'typing') {
-      intro.skip()
-      return
-    }
     const text = draft.trim()
     if (!text) return
     ask(routeTopic(text), text)
@@ -244,7 +159,7 @@ export default function AgentWindow() {
 
   useEffect(() => {
     const log = logRef.current
-    if (!log || lastId === undefined || lastId === 0) return
+    if (!log || lastId === undefined) return
     const top = questionTop(log, lastId)
     if (top === null) return
     following.current = lastId
@@ -337,10 +252,7 @@ export default function AgentWindow() {
           ? t(agent.folders.find((f) => `folder:${f.topic}` === active)?.label ?? agent.folder)
           : t(agent.nav[active.replace('nav:', '') as keyof typeof agent.nav] ?? agent.newSession)
 
-  const typingIntro = intro.stage === 'typing'
-  const onlyIntro = turns.length === 1 && turns[0]!.id === 0
-  const welcome = turns.length === 0 || (onlyIntro && intro.stage !== 'done')
-  const welcomeGone = onlyIntro && intro.stage !== 'idle' && intro.stage !== 'typing'
+  const welcome = turns.length === 0
 
   return (
     <div className={styles['viewport']}>
@@ -424,14 +336,12 @@ export default function AgentWindow() {
             {/*
               * The empty state, as a chat client shows before the first
               * message: the agent's face, a greeting and a line on what it
-              * can answer, centred in the log. Shown on a new session, and
-              * on load for the moment before the intro question is typed -
-              * which used to be a blank pane. When the intro question is
-              * sent it fades out under it rather than vanishing, and once
-              * the intro has played it is gone for good.
+              * can answer, centred in the log. Shown on load and whenever a
+              * new session is opened, until the visitor picks a topic or asks
+              * a question.
               */}
             {welcome ? (
-              <div className={styles['welcome']} data-gone={welcomeGone || undefined}>
+              <div className={styles['welcome']}>
                 <img src={profile.avatar} alt="" />
                 <p className={styles['welcomeTitle']}>{t(agent.greeting)}</p>
                 <p className={styles['welcomeHint']}>{t(agent.welcomeHint)}</p>
@@ -441,19 +351,12 @@ export default function AgentWindow() {
             <div className={styles['transcript']}>
 
               {turns.map((turn) => {
-                const first = turn.id === 0
-                /* The opening intro turn follows the load-time show. */
-                const sent = !first || intro.stage === 'thinking' || intro.stage === 'reply' || intro.stage === 'done'
-                const thinking = first ? intro.stage === 'thinking' : pending === turn.id
-                const answered = first ? intro.stage === 'reply' || intro.stage === 'done' : pending !== turn.id
-                const asked =
-                  turn.question ||
-                  (first ? introQuestion : turn.topic === 'unknown' ? '' : t(agent.questions[turn.topic]))
+                const thinking = pending === turn.id
+                const answered = pending !== turn.id
+                const asked = turn.question || (turn.topic === 'unknown' ? '' : t(agent.questions[turn.topic]))
                 return (
                   <div key={turn.id} className={styles['turn']} data-turn={turn.id}>
-                    {sent && asked ? (
-                      <div className={`${styles['userMessage']} ${styles['enter']}`}>{asked}</div>
-                    ) : null}
+                    {asked ? <div className={`${styles['userMessage']} ${styles['enter']}`}>{asked}</div> : null}
                     {thinking ? (
                       <div className={`${styles['thought']} ${styles['thinking']} ${styles['enter']}`}>
                         <span>{t(w.thinking)}</span>
@@ -465,23 +368,13 @@ export default function AgentWindow() {
                           <span>{t(w.thought)}</span>
                           <LuChevronRight className={styles['iconSm']} aria-hidden="true" />
                         </div>
-                        {first ? (
-                          /* The opening intro has its own load-time reveal. */
-                          <div className={styles['assistant']}>
-                            {turn.topic === 'intro' ? <IntroText shown={intro.shown} locale={locale} /> : null}
-                            {turn.topic !== 'intro' || intro.stage === 'done' ? (
-                              <Reply topic={turn.topic} />
-                            ) : null}
-                          </div>
-                        ) : (
-                          /* Every later answer streams in, the way a model's
-                             reply does. Keyed on the language too, so a switch
-                             mid-stream restarts it in the new language. */
-                          <Stream key={`${turn.id}-${locale}`} className={styles['assistant']}>
-                            {turn.topic === 'intro' ? <IntroText shown={BLOCKS} locale={locale} /> : null}
-                            <Reply topic={turn.topic} />
-                          </Stream>
-                        )}
+                        {/* Every answer streams in, the way a model's reply does.
+                            Keyed on the language too, so a switch mid-stream
+                            restarts it in the new language. */}
+                        <Stream key={`${turn.id}-${locale}`} className={styles['assistant']}>
+                          {turn.topic === 'intro' ? <IntroText locale={locale} /> : null}
+                          <Reply topic={turn.topic} />
+                        </Stream>
                       </>
                     ) : null}
                   </div>
@@ -500,9 +393,7 @@ export default function AgentWindow() {
               <input
                 id="agent-input"
                 className={styles['input']}
-                value={typingIntro ? introQuestion.slice(0, intro.typed) : draft}
-                readOnly={typingIntro}
-                onFocus={() => intro.stage !== 'done' && intro.skip()}
+                value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 placeholder={t(w.placeholder)}
                 autoComplete="off"
@@ -530,8 +421,7 @@ export default function AgentWindow() {
                     type="submit"
                     className={styles['send']}
                     aria-label={t(agent.send)}
-                    disabled={!typingIntro && !draft.trim()}
-                    data-ready={(typingIntro && intro.typed >= introQuestion.length) || undefined}
+                    disabled={!draft.trim()}
                   >
                     <LuArrowUp className={styles['icon']} aria-hidden="true" />
                   </button>
@@ -545,30 +435,25 @@ export default function AgentWindow() {
   )
 }
 
-/** The introduction's text, revealed a block at a time on first load. */
-function IntroText({ shown, locale }: { shown: number; locale: string }) {
+/** The introduction's text, streamed in when the visitor opens the intro topic. */
+function IntroText({ locale }: { locale: string }) {
   const { t } = useLocale()
   const w = site.window
-  const block = (i: number) => i < shown
   return (
     <>
-      {block(0) ? <p className={styles['enter']}>{t(w.intro)}</p> : null}
-      {block(1) ? <p className={styles['enter']}>{t(w.canHelp)}</p> : null}
-      {block(2) ? (
-        <ol>
-          {w.items.map((item, i) =>
-            block(2 + i) ? (
-              <li key={i} className={styles['enter']}>
-                <strong>{t(item.title)}</strong>
-                {/* Chinese sets its dash as a doubled em dash; English as one, spaced. */}
-                {locale === 'zh' ? ' —— ' : ' — '}
-                {t(item.body)}
-              </li>
-            ) : null,
-          )}
-        </ol>
-      ) : null}
-      {block(BLOCKS - 1) ? <p className={`${styles['more']} ${styles['enter']}`}>{t(w.more)}</p> : null}
+      <p>{t(w.intro)}</p>
+      <p>{t(w.canHelp)}</p>
+      <ol>
+        {w.items.map((item, i) => (
+          <li key={i}>
+            <strong>{t(item.title)}</strong>
+            {/* Chinese sets its dash as a doubled em dash; English as one, spaced. */}
+            {locale === 'zh' ? ' —— ' : ' — '}
+            {t(item.body)}
+          </li>
+        ))}
+      </ol>
+      <p className={styles['more']}>{t(w.more)}</p>
     </>
   )
 }
