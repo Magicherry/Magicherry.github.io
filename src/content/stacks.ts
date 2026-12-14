@@ -167,7 +167,7 @@ export const toolStack: readonly StackGroup[] = [
     label: { en: 'IDEs & Editors', zh: 'IDE 与编辑器' },
     items: [
       { name: 'VS Code', icon: devicon('vscode/vscode-original'), href: 'https://code.visualstudio.com/' },
-      { name: 'Cursor', icon: simple('cursor'), href: 'https://cursor.com/', adaptive: true },
+      { name: 'Grok Build', icon: simple('cursor'), href: 'https://cursor.com/', adaptive: true },
       { name: 'JetBrains', icon: devicon('jetbrains/jetbrains-original'), href: 'https://www.jetbrains.com/' },
       { name: 'Jupyter', icon: devicon('jupyter/jupyter-original'), href: 'https://jupyter.org/' },
       {
